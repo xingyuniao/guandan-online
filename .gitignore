@@ -3,3 +3,5 @@ public_url.txt
 tunnel.js
 test_rules.js
 test_integration.js
+test_spectator.js
+test_worker.mjs
