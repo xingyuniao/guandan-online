@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d3b2e">
+<title>掼蛋 · 四人联机</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<link rel="stylesheet" href="/style.css">
+<script src="/qrcode.js"></script>
+<script src="/engine.js"></script>
+</head>
+<body>
+<div id="app">
+  <!-- 顶部信息条 -->
+  <header id="topbar" class="hidden">
+    <div class="tb-left"><span class="tb-logo">🃏</span><b>掼蛋</b><span class="tb-room" id="tbRoom">房间 0000</span></div>
+    <div class="tb-mid"><span class="lv-chip" id="tbLevel">我方打 2 · 对方打 2</span></div>
+    <div class="tb-right"><button class="mini-btn" id="btnRules">规则</button><button class="mini-btn" id="btnQuit">退出</button></div>
+  </header>
+
+  <!-- 牌桌 -->
+  <main id="table" class="hidden">
+    <div class="seat seat-top" data-seat-rel="partner">
+      <div class="seat-box" id="boxPartner"></div>
+      <div class="seat-play" id="playPartner"></div>
+    </div>
+    <div class="mid-row">
+      <div class="seat seat-left" data-seat-rel="prev">
+        <div class="seat-box" id="boxPrev"></div>
+        <div class="seat-play" id="playPrev"></div>
+      </div>
+      <div class="center-zone">
+        <div class="center-badge" id="centerInfo">等待发牌</div>
+        <div class="center-play" id="centerPlay"></div>
+        <div class="ticker" id="ticker"></div>
+      </div>
+      <div class="seat seat-right" data-seat-rel="next">
+        <div class="seat-box" id="boxNext"></div>
+        <div class="seat-play" id="playNext"></div>
+      </div>
+    </div>
+    <div class="bottom-zone">
+      <div class="hand-meta">
+        <span id="handHint">点选要出的牌</span>
+        <span id="typeHint"></span>
+      </div>
+      <div class="option-chips" id="optionChips"></div>
+      <div class="hand" id="hand"></div>
+      <div class="actions">
+        <button class="act-btn" id="btnSort">排序</button>
+        <button class="act-btn" id="btnHint">💡 提示</button>
+        <button class="act-btn" id="btnClear">重选</button>
+        <button class="act-btn pass" id="btnPass">过牌</button>
+        <button class="act-btn play" id="btnPlay">出牌</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- 大厅 / 房间 / 弹窗 统一覆盖层 -->
+  <div id="overlay">
+    <div class="panel" id="panel"></div>
+  </div>
+  <div id="toast"></div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
