@@ -4,7 +4,8 @@ const $=id=>document.getElementById(id);
 const SUIT_SYM={S:'♠',H:'♥',D:'♦',C:'♣'};
 const DIR=['东','南','西','北'];
 let ws=null,state=null,selfSeat=null,myToken=null,myName='',selected=new Set(),sortMode=0,optionIndex=0;
-let lobbyTab='create',connected=false,reconnectTimer=null,toastTimer=null,returnPick=null,lanBase=null;
+let lobbyTab='create',connected=false,reconnectTimer=null,toastTimer=null,returnPick=null,lanBase=null,showInvite=false;
+const isSpec=()=>selfSeat===-1;
 const isLocal=()=>['localhost','127.0.0.1','::1'].includes(location.hostname);
 const inviteBase=()=>isLocal()&&lanBase?lanBase:location.origin;
 
@@ -13,8 +14,8 @@ function toast(msg){
   const t=$('toast');t.textContent=msg;t.classList.add('show');
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
 }
-function saveSession(room,token,name){
-  try{localStorage.setItem('guandan_session',JSON.stringify({room,token,name}));}catch(e){}
+function saveSession(room,token,name,spectator){
+  try{localStorage.setItem('guandan_session',JSON.stringify({room,token,name,spectator:!!spectator}));}catch(e){}
   try{history.replaceState(null,'',location.pathname+'?room='+room);}catch(e){}
 }
 function loadSession(){try{return JSON.parse(localStorage.getItem('guandan_session')||'null');}catch(e){return null;}}
@@ -36,7 +37,8 @@ function connect(cb){
       let msg;try{msg=JSON.parse(e.data);}catch(err){return;}
       if(msg.type==='joined'){
         selfSeat=msg.seat;myToken=msg.token;
-        saveSession(msg.code,msg.token,myName);
+        saveSession(msg.code,msg.token,myName,!!msg.spectator);
+        if(msg.spectator)toast('房间已满，已为你进入观众席');
         if(cb)cb(msg);
       }else if(msg.type==='state'){
         state=msg.state;
@@ -70,6 +72,7 @@ function miniCards(cards,cls){return (cards||[]).map(c=>cardHtml(c,cls)).join(''
 
 /* ---------- 牌桌渲染 ---------- */
 function relLabel(seat){
+  if(isSpec())return DIR[seat]+'位';
   if(seat===selfSeat)return '我';
   if(seat===(selfSeat+2)%4)return '对家';
   if(seat===(selfSeat+3)%4)return '上家';
@@ -89,10 +92,15 @@ function seatBoxHtml(seat){
 function renderTable(){
   if(!state||state.phase==='waiting')return;
   $('table').classList.remove('hidden');$('topbar').classList.remove('hidden');
-  $('tbRoom').textContent='房间 '+state.code;
-  const mySide=selfSeat%2,oppSide=1-mySide;
-  $('tbLevel').textContent='我方打 '+GE.RANK_LABEL[state.level[mySide]]+' · 对方打 '+GE.RANK_LABEL[state.level[oppSide]];
-  const partner=(selfSeat+2)%4,prev=(selfSeat+3)%4,next=(selfSeat+1)%4;
+  $('tbRoom').textContent='房间 '+state.code+(state.spectators?' · '+state.spectators+'人观战':'');
+  const spec=isSpec();
+  if(spec){
+    $('tbLevel').textContent='观众观战 · 东西打 '+GE.RANK_LABEL[state.level[0]]+' · 南北打 '+GE.RANK_LABEL[state.level[1]];
+  }else{
+    const mySide=selfSeat%2,oppSide=1-mySide;
+    $('tbLevel').textContent='我方打 '+GE.RANK_LABEL[state.level[mySide]]+' · 对方打 '+GE.RANK_LABEL[state.level[oppSide]];
+  }
+  const partner=spec?0:(selfSeat+2)%4,prev=spec?1:(selfSeat+3)%4,next=spec?2:(selfSeat+1)%4;
   $('boxPartner').innerHTML=seatBoxHtml(partner);
   $('boxPrev').innerHTML=seatBoxHtml(prev);
   $('boxNext').innerHTML=seatBoxHtml(next);
@@ -101,12 +109,28 @@ function renderTable(){
   }
   const trick=state.trick;
   $('centerPlay').innerHTML=trick?miniCards(trick.cardList,'mid-card'):'<span style="color:#bfe6d6;font-size:12px">新一轮领出</span>';
-  const myTurn=state.phase==='playing'&&state.currentTurn===selfSeat;
-  $('centerInfo').textContent=myTurn?(trick?'轮到你跟牌（或过牌）':'轮到你领出'):
-    (state.phase==='playing'?'轮到 '+state.players[state.currentTurn].name+' 出牌':
-     state.phase==='tribute'?'进贡 / 还贡中':state.phase==='dealOver'?'本副结束':'比赛结束');
+  const myTurn=!spec&&state.phase==='playing'&&state.currentTurn===selfSeat;
+  $('centerInfo').textContent=spec?
+    (state.phase==='playing'?'👀 观战中 · 轮到 '+state.players[state.currentTurn].name+' 出牌':
+     state.phase==='tribute'?'👀 观战中 · 进贡 / 还贡中':state.phase==='dealOver'?'👀 本副结束':'👀 比赛结束'):
+    (myTurn?(trick?'轮到你跟牌（或过牌）':'轮到你领出'):
+     (state.phase==='playing'?'轮到 '+state.players[state.currentTurn].name+' 出牌':
+      state.phase==='tribute'?'进贡 / 还贡中':state.phase==='dealOver'?'本副结束':'比赛结束'));
   const events=state.events.slice(-2).map(e=>esc(e.text)).join(' ｜ ');
   $('ticker').textContent=events||('级牌 '+GE.RANK_LABEL[state.levelRank]+' · 红桃'+GE.RANK_LABEL[state.levelRank]+'为逢人配');
+  if(spec){
+    $('hand').innerHTML='';$('handHint').textContent='观众模式 · 看不到任何人的手牌';
+    $('typeHint').textContent='';$('optionChips').innerHTML='';
+    $('spectatorBar').classList.remove('hidden');
+    $('spectatorBar').innerHTML='<span class="spec-badge">👀 观众席 · 观战中</span>'+
+      '<div class="spec-seat">'+seatBoxHtml(3)+
+      (state.trick&&state.trick.seat===3?'<div class="spec-play">'+miniCards(state.trick.cardList,'mini')+'</div>':'')+'</div>'+
+      '<button class="spec-exit" id="btnSpecExit">退出观战</button>';
+    $('btnSpecExit').onclick=leaveRoom;
+    for(const id of ['btnSort','btnHint','btnClear','btnPass','btnPlay'])$(id).disabled=true;
+    return;
+  }
+  $('spectatorBar').classList.add('hidden');
   // 手牌
   let hand=state.hand.slice();
   if(sortMode===1)hand.sort((a,b)=>a.suit.localeCompare(b.suit)||GE.cmpRank(b,state.levelRank)-GE.cmpRank(a,state.levelRank));
@@ -195,6 +219,7 @@ function renderRoom(){
     '<button class="btn ghost" id="btnCopy">复制邀请链接</button>'+
     '<div class="seat-list">'+seats+'</div>'+
     '<p style="font-size:11px;color:#a9d8c6">对家搭档：东-西、南-北 · 逆时针出牌</p>'+
+    '<p style="font-size:11px;color:#a9d8c6">4 人满座后，其他同事扫码进入即可旁观牌局（看不到手牌）</p>'+
     (isHost?'<button class="btn" id="btnStart" '+(ready?'':'disabled')+'>'+(ready?'开始发牌':'等待 4 人入座')+'</button>'
            :'<button class="btn ghost" disabled>等待房主开始发牌…</button>')+
     '<button class="btn ghost" id="btnLeaveRoom">退出房间</button>'
@@ -206,9 +231,26 @@ function renderRoom(){
   if(isHost)$('btnStart').onclick=()=>send({type:'start'});
   $('btnLeaveRoom').onclick=leaveRoom;
 }
+function renderInvite(){
+  const code=state.code,url=inviteBase()+'/?room='+code;
+  const qr=qrcode(0,'M');qr.addData(url);qr.make();
+  showPanel('<h2>邀请观战</h2><p>把二维码给同事扫码，房间满 4 人后自动进入观众席</p>'+
+    '<div class="room-code">'+code+'</div>'+
+    '<div class="qr-wrap" id="qrBox">'+qr.createSvgTag({cellSize:4,margin:2})+'</div>'+
+    '<p style="font-size:11px;color:#a9d8c6">观众可看牌桌、出牌与结算，看不到任何人的手牌，也不能出牌</p>'+
+    (state.spectators?'<p style="font-size:12px;color:#ffe6a8">当前 '+state.spectators+' 人观战</p>':'')+
+    '<button class="btn ghost" id="btnCloseInvite">返回牌桌</button>');
+  $('btnCloseInvite').onclick=()=>{showInvite=false;renderOverlay();};
+}
 function renderTribute(){
   const tc=state.tributeCurrent;
   if(!tc){hidePanel();return;}
+  if(isSpec()){
+    showPanel('<h2>👀 进贡 / 还贡中</h2>'+
+      '<p>'+esc(state.players[tc.from].name)+' → '+esc(state.players[tc.to].name)+'</p>'+
+      '<p style="font-size:12px;color:#a9d8c6">观众席不可查看手牌，请稍候…</p>');
+    return;
+  }
   const fromMe=selfSeat===tc.from,toMe=selfSeat===tc.to;
   let html='<h2>'+(tc.step==='tribute'?'进贡':'还贡')+'</h2>'+
     '<p>'+esc(state.players[tc.from].name)+' → '+esc(state.players[tc.to].name)+'</p>';
@@ -242,23 +284,29 @@ function renderTribute(){
 }
 function renderDealOver(){
   const r=state.dealResult;if(!r)return;
+  const spec=isSpec();
   const order=r.finishOrder.map((s,i)=>'<div class="result-row"><span>'+['','上游','二游','三游','下游'][i]+'</span><b>'+esc(state.players[s].name)+'</b></div>').join('');
-  showPanel('<h2>'+(r.winSide===selfSeat%2?'本方获胜':'对方获胜')+'</h2>'+
-    '<p>'+(r.doubleDown?'双上/双下 · ':'')+'升 '+r.upgrade+' 级 → '+GE.RANK_LABEL[r.nextLevel]+'</p>'+
-    order+'<button class="btn" id="btnNext">下一副</button>');
-  $('btnNext').onclick=()=>send({type:'nextDeal',room:state.code});
+  showPanel('<h2>'+(spec?'本副结束':(r.winSide===selfSeat%2?'本方获胜':'对方获胜'))+'</h2>'+
+    '<p>'+(r.doubleDown?'双上/双下 · ':'')+'升级 '+(spec?(r.winSide===0?'东西方':'南北方')+' ':'')+'升 '+r.upgrade+' 级 → '+GE.RANK_LABEL[r.nextLevel]+'</p>'+
+    order+(spec?'<p style="font-size:12px;color:#a9d8c6">等待选手开始下一副…</p>':'<button class="btn" id="btnNext">下一副</button>'));
+  if(!spec)$('btnNext').onclick=()=>send({type:'nextDeal',room:state.code});
 }
 function renderMatchOver(){
-  const r=state.dealResult;
-  showPanel('<div style="font-size:44px">🏆</div><h2>'+(r&&r.winSide===selfSeat%2?'恭喜过A获胜！':'对方过A，本轮结束')+'</h2>'+
-    '<p>最终级数：我方 '+GE.RANK_LABEL[state.level[selfSeat%2]]+' · 对方 '+GE.RANK_LABEL[state.level[1-selfSeat%2]]+'</p>'+
-    (selfSeat===0?'<button class="btn" id="btnRestart">重新开局（从2打起）</button>':'<p>等待房主重新开局…</p>')+
+  const r=state.dealResult,spec=isSpec();
+  const title=spec?'比赛结束':(r&&r.winSide===selfSeat%2?'恭喜过A获胜！':'对方过A，本轮结束');
+  const lv=spec?('最终级数：东西打 '+GE.RANK_LABEL[state.level[0]]+' · 南北打 '+GE.RANK_LABEL[state.level[1]])
+    :('最终级数：我方 '+GE.RANK_LABEL[state.level[selfSeat%2]]+' · 对方 '+GE.RANK_LABEL[state.level[1-selfSeat%2]]);
+  showPanel('<div style="font-size:44px">🏆</div><h2>'+title+'</h2>'+
+    '<p>'+lv+'</p>'+
+    (spec?'<p style="font-size:12px;color:#a9d8c6">等待房主重新开局…</p>'
+         :(selfSeat===0?'<button class="btn" id="btnRestart">重新开局（从2打起）</button>':'<p>等待房主重新开局…</p>'))+
     '<button class="btn ghost" id="btnLeaveEnd">退出房间</button>');
-  if(selfSeat===0)$('btnRestart').onclick=()=>send({type:'start',room:state.code});
+  if(!spec&&selfSeat===0)$('btnRestart').onclick=()=>send({type:'start',room:state.code});
   $('btnLeaveEnd').onclick=leaveRoom;
 }
 function renderOverlay(){
   if(!state){renderLobby();return;}
+  if(showInvite){renderInvite();return;}
   if(state.phase==='waiting'){renderRoom();return;}
   if(state.phase==='tribute'){renderTribute();return;}
   if(state.phase==='dealOver'){renderDealOver();return;}
@@ -271,6 +319,7 @@ function render(){
 }
 function leaveRoom(){
   try{localStorage.removeItem('guandan_session');}catch(e){}
+  showInvite=false;
   if(ws)ws.close();ws=null;state=null;selfSeat=null;myToken=null;
   $('table').classList.add('hidden');$('topbar').classList.add('hidden');
   renderLobby();
@@ -300,6 +349,10 @@ $('btnHint').onclick=()=>{
   selected=new Set(sug.map(c=>c.id));optionIndex=0;renderTable();
   toast('已为你选好一手牌，点「出牌」即可');
 };
+$('btnInvite').onclick=()=>{
+  if(!state)return;
+  showInvite=true;renderInvite();
+};
 $('btnRules').onclick=()=>{
   showPanel('<h2>标准掼蛋规则</h2><div class="rules-box" style="text-align:left">'+
     '<b>牌张与座次</b>：两副牌108张，每人27张；对家互为搭档，逆时针抓牌出牌。<br>'+
@@ -313,7 +366,7 @@ $('btnRules').onclick=()=>{
     '<button class="btn ghost" id="btnCloseRules">返回牌桌</button>');
   $('btnCloseRules').onclick=()=>renderOverlay();
 };
-$('btnQuit').onclick=()=>{if(confirm('确定退出当前房间吗？'))leaveRoom();};
+$('btnQuit').onclick=()=>{if(confirm(isSpec()?'确定退出观战吗？':'确定退出当前房间吗？'))leaveRoom();};
 
 /* ---------- 启动：扫码链接自动入房 ---------- */
 (async function init(){
@@ -325,8 +378,8 @@ $('btnQuit').onclick=()=>{if(confirm('确定退出当前房间吗？'))leaveRoom
     myName=sess.name||'牌友';
     try{
       await connect();
-      send({type:'join',room:roomParam,name:myName,token:sess.token});
-      toast('正在回到原座位…');
+      send({type:'join',room:roomParam,name:myName,token:sess.token,spectate:!!sess.spectator});
+      toast(sess.spectator?'正在回到观众席…':'正在回到原座位…');
     }catch(e){renderLobby();}
   }else{
     if(roomParam&&sess)myName=sess.name||'';

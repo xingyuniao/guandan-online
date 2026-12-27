@@ -98,6 +98,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07221a;color:#fff;
 .act-btn.play{background:linear-gradient(180deg,#ffe08a,#f4a261);color:#3a2200;border-color:#ffd166;box-shadow:0 3px 0 #b56f2b}
 .act-btn.pass{background:rgba(0,0,0,.32)}
 
+/* ---------- 观众席 ---------- */
+.spectator-bar{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:8px 10px 4px}
+.spec-badge{background:rgba(255,209,102,.18);border:1px solid var(--gold);color:#ffe6a8;
+  border-radius:99px;padding:5px 11px;font-size:12px;font-weight:800}
+.spec-seat{display:flex;align-items:center;gap:6px}
+.spec-play{display:flex;gap:2px;max-width:180px;flex-wrap:wrap}
+.spec-exit{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;
+  border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer}
+
 /* ---------- 覆盖层 / 大厅 / 房间 ---------- */
 #overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
   background:rgba(4,20,15,.78);backdrop-filter:blur(6px);padding:12px;overflow-y:auto}

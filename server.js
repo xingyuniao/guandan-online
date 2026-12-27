@@ -87,20 +87,23 @@ function newRoom(){
     phase:'waiting',level:[2,2],levelRank:2,dealNo:0,hands:[[],[],[],[]],
     currentTurn:0,trick:null,passes:0,finishOrder:[],reported:[false,false,false,false],
     lastDeal:null,dealResult:null,tributeQueue:[],tributeCurrent:null,firstLeader:0,
-    events:[]};
+    spectators:[],events:[]};
 }
 function findSeat(room,ws){return room.players.findIndex(p=>p&&p.ws===ws);}
 function broadcast(room){
   for(let s=0;s<4;s++){const p=room.players[s];if(p&&p.ws)send(p.ws,{type:'state',state:publicState(room,s)});}
+  for(const sp of room.spectators)if(sp&&sp.ws)send(sp.ws,{type:'state',state:publicState(room,null)});
 }
 function publicState(room,seat){
+  const spec=seat===null||seat===-1;
   return {
     code:room.code,phase:room.phase,level:room.level,levelRank:room.levelRank,dealNo:room.dealNo,
+    spectator:spec,spectators:room.spectators.filter(s=>s.connected).length,
     players:room.players.map((p,i)=>p?{
       seat:i,name:p.name,connected:p.connected,count:room.hands[i].length,
       reported:room.reported[i],finish:room.finishOrder.indexOf(i)+1||null
     }:null),
-    hand:seat===null?[]:room.hands[seat],selfSeat:seat,
+    hand:spec?[]:room.hands[seat],selfSeat:spec?-1:seat,
     currentTurn:room.currentTurn,trick:room.trick,passes:room.passes,
     finishOrder:room.finishOrder,dealResult:room.dealResult,
     tributeCurrent:room.tributeCurrent?{from:room.tributeCurrent.from,to:room.tributeCurrent.to,step:room.tributeCurrent.step}:null,
@@ -266,14 +269,43 @@ function onMessage(ws,msg){
       const old=room.players[seat].ws;if(old&&old!==ws)old.destroy();
       room.players[seat].ws=ws;room.players[seat].connected=true;
       send(ws,{type:'joined',code:room.code,seat,token:room.players[seat].token});
-    }else{
-      seat=room.players.findIndex(p=>!p);
-      if(seat<0){send(ws,{type:'error',message:'房间已满（4人）'});return;}
+      broadcast(room);return;
+    }
+    // 观众断线重连回原观众身份
+    if(msg.token){
+      const sp=room.spectators.find(s=>s.token===msg.token);
+      if(sp){
+        const old=sp.ws;if(old&&old!==ws)old.destroy();
+        sp.ws=ws;sp.connected=true;sp.name=(msg.name||sp.name).slice(0,12);
+        send(ws,{type:'joined',code:room.code,seat:-1,token:sp.token,spectator:true});
+        broadcast(room);return;
+      }
+    }
+    seat=room.players.findIndex(p=>!p);
+    if(seat>=0){
       const token=crypto.randomBytes(8).toString('hex');
       room.players[seat]={name:(msg.name||('玩家'+(seat+1))).slice(0,12),ws,token,connected:true};
       send(ws,{type:'joined',code:room.code,seat,token});
+      broadcast(room);return;
     }
+    // 4 人满座后自动进入观众席
+    if(room.spectators.length>=60){send(ws,{type:'error',message:'观战人数已满（60人）'});return;}
+    const token=crypto.randomBytes(8).toString('hex');
+    const name=(msg.name||'观众').slice(0,12);
+    room.spectators.push({name,ws,token,connected:true});
+    send(ws,{type:'joined',code:room.code,seat:-1,token,spectator:true});
     broadcast(room);return;
+  }
+  // 观众只能看牌局（可聊天），禁止任何出牌/开局等操作
+  const spIdx=room?room.spectators.findIndex(s=>s.ws===ws):-1;
+  if(spIdx>=0){
+    if(msg.type==='chat'&&msg.text){
+      pushEvent(room,'观众 '+room.spectators[spIdx].name+'：'+String(msg.text).slice(0,40),'chat');
+      broadcast(room);
+    }else{
+      send(ws,{type:'error',message:'观众只能观看，不能操作牌局'});
+    }
+    return;
   }
   const seat=room?findSeat(room,ws):-1;
   if(!room||seat<0){send(ws,{type:'error',message:'请先加入房间'});return;}
@@ -330,6 +362,8 @@ function onMessage(ws,msg){
 }
 function onDisconnect(ws){
   for(const room of rooms.values()){
+    const spIdx=room.spectators.findIndex(s=>s.ws===ws);
+    if(spIdx>=0){room.spectators.splice(spIdx,1);broadcast(room);break;}
     const seat=findSeat(room,ws);
     if(seat<0)continue;
     room.players[seat].ws=null;room.players[seat].connected=false;
