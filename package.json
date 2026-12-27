@@ -1,0 +1,13 @@
+{
+  "name": "guandan-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "标准竞技掼蛋四人联机（扫码入房）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
